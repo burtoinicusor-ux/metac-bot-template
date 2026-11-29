@@ -45,6 +45,35 @@ jobs:
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
       - name: Show the summary in the run page
         run: cat review.md >> $GITHUB_STEP_SUMMARY
+      - name: PrimeBOT totals
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open("review.json"))
+          rows = []
+          def walk(x):
+              if isinstance(x, dict):
+                  if "spot_peer_score" in x and x.get("spot_peer_score") is not None:
+                      rows.append(x)
+                  for v in x.values(): walk(v)
+              elif isinstance(x, list):
+                  for v in x: walk(v)
+          walk(d)
+          seen = {}
+          for r in rows:
+              k = r.get("question_id") or r.get("post_id") or r.get("url") or id(r)
+              seen[k] = r
+          by = {}
+          for r in seen.values():
+              t = str(r.get("tournament") or r.get("tournament_name") or "all")
+              by.setdefault(t, []).append(float(r["spot_peer_score"]))
+          allv = [v for vs in by.values() for v in vs]
+          print(f"PRIMEBOT_TOTAL all n={len(allv)} sum={sum(allv):.1f} mean={sum(allv)/max(len(allv),1):.1f} positive={sum(v>0 for v in allv)}")
+          for t, vs in by.items():
+              print(f"PRIMEBOT_TOTAL {t} n={len(vs)} sum={sum(vs):.1f} mean={sum(vs)/len(vs):.1f}")
+          if not allv:
+              print("PRIMEBOT_KEYS", list(d.keys())[:20])
+          PY
       - name: Keep the review
         uses: actions/upload-artifact@v4
         with:
