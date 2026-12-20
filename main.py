@@ -787,11 +787,16 @@ if __name__ == "__main__":
         template_bot.skip_previously_forecasted_questions = False
         logger.info("PrimeBOT: re-forecasting all open questions")
     if run_mode == "tournament":
-        seasonal_tournament_reports = asyncio.run(
-            template_bot.forecast_on_tournament(
-                client.CURRENT_AI_COMPETITION_ID, return_exceptions=True
+        # PrimeBOT: doar MiniBench. Turneul mare se poate reporni cu PRIMEBOT_SEASONAL=true
+        if os.getenv("PRIMEBOT_SEASONAL", "").lower() == "true":
+            seasonal_tournament_reports = asyncio.run(
+                template_bot.forecast_on_tournament(
+                    client.CURRENT_AI_COMPETITION_ID, return_exceptions=True
+                )
             )
-        )
+        else:
+            logger.info("PrimeBOT: seasonal tournament skipped (MiniBench only)")
+            seasonal_tournament_reports = []
         minibench_reports = asyncio.run(
             template_bot.forecast_on_tournament(
                 client.CURRENT_MINIBENCH_ID, return_exceptions=True
