@@ -1,0 +1,50 @@
+name: PrimeBOT backtest
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/backtest-trigger"
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# Replays resolved binary questions with the research the bot had at the time,
+# using other models. Free models (":free") cost nothing. Publishes nothing.
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.13.1"
+      - name: Install dependencies
+        run: uv sync --locked --group integrations
+      - name: List free models
+        run: |
+          curl -s https://openrouter.ai/api/v1/models | python3 -c "import sys,json; [print('FREE_MODEL', m['id'], m.get('context_length')) for m in json.load(sys.stdin)['data'] if m['id'].endswith(':free')]"
+      - name: Build review data
+        run: uv run bot-review review --resolved-since 75 --output review.json --summary review.md
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+      - name: Backtest
+        run: uv run python scripts/backtest.py review.json
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BT_MODELS: ${{ vars.BT_MODELS || 'nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free' }}
+          BT_MAX: "60"
+      - name: Keep results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest
+          path: backtest_results.json
+          retention-days: 90

@@ -89,11 +89,6 @@ jobs:
           PY
       - name: PrimeBOT analysis
         run: python3 scripts/primebot_analysis.py review.json
-      - name: PrimeBOT peek comment
-        if: always()
-        run: python3 scripts/peek_comment.py || true
-        env:
-          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
       - name: Keep the review
         uses: actions/upload-artifact@v4
         with:
