@@ -51,30 +51,29 @@ jobs:
           import json
           d = json.load(open("review.json"))
           rows = []
-          def walk(x):
+          def walk(x, ctx, pid):
               if isinstance(x, dict):
-                  if "spot_peer_score" in x and x.get("spot_peer_score") is not None:
-                      rows.append(x)
-                  for v in x.values(): walk(v)
+                  for kk, vv in x.items():
+                      if isinstance(vv, str) and ("tournament" in kk.lower() or "project" in kk.lower()):
+                          ctx = vv[:60]
+                      if kk in ("post_id", "question_id", "id") and isinstance(vv, int) and pid is None:
+                          pid = vv
+                  if x.get("spot_peer_score") is not None:
+                      rows.append((ctx, pid, float(x["spot_peer_score"])))
+                  for vv in x.values(): walk(vv, ctx, pid)
               elif isinstance(x, list):
-                  for v in x: walk(v)
-          walk(d)
+                  for vv in x: walk(vv, ctx, None)
+          walk(d, "all", None)
           seen = {}
-          for r in rows:
-              k = r.get("question_id") or r.get("post_id") or r.get("url") or id(r)
-              seen[k] = r
+          for ctx, pid, v in rows:
+              seen[(ctx, pid if pid is not None else len(seen))] = (ctx, v)
           by = {}
-          for r in seen.values():
-              t = "all"
-              for kk, vv in r.items():
-                  if "tournament" in kk.lower() or "project" in kk.lower():
-                      t = str(vv)[:60]; break
-              by.setdefault(t, []).append(float(r["spot_peer_score"]))
+          for ctx, v in seen.values():
+              by.setdefault(ctx, []).append(v)
           allv = [v for vs in by.values() for v in vs]
           print(f"PRIMEBOT_TOTAL all n={len(allv)} sum={sum(allv):.1f} mean={sum(allv)/max(len(allv),1):.1f} positive={sum(v>0 for v in allv)}")
           for t, vs in by.items():
               print(f"PRIMEBOT_TOTAL {t} n={len(vs)} sum={sum(vs):.1f} mean={sum(vs)/len(vs):.1f}")
-          if rows: print("PRIMEBOT_ROWKEYS", sorted(rows[0].keys()))
           if not allv:
               print("PRIMEBOT_KEYS", list(d.keys())[:20])
           PY
