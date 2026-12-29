@@ -35,6 +35,11 @@ jobs:
         # this reads the environment variables from the github repository.
         # Store under Settings --> Secrets and variables --> Actions
         env:
+          PRIMEBOT_DEFAULT_MODEL: ${{ vars.PRIMEBOT_DEFAULT_MODEL }}
+          PRIMEBOT_PARSER_MODEL: ${{ vars.PRIMEBOT_PARSER_MODEL }}
+          PRIMEBOT_RESEARCHER: ${{ vars.PRIMEBOT_RESEARCHER }}
+          PRIMEBOT_FORECASTERS: ${{ vars.PRIMEBOT_FORECASTERS }}
+          PRIMEBOT_SHRINK: ${{ vars.PRIMEBOT_SHRINK }}
           PRIMEBOT_REFORECAST: ${{ contains(github.event.head_commit.message, '[reforecast]') }}
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }} # replace this with the name of the variable under which you stored your own Metaculus token
           PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}

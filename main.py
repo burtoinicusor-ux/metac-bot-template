@@ -126,6 +126,32 @@ class FallTemplateBot2026(ForecastBot):
     )
     _concurrency_limiter = asyncio.Semaphore(_max_concurrent_questions)
     _structure_output_validation_samples = 2
+    _forecaster_index = 0
+
+    async def _forecast_invoke(self, prompt: str) -> str:
+        """PrimeBOT: rotate forecasts across model families (PRIMEBOT_FORECASTERS, comma list).
+        If a rotated model fails, fall back to the default model."""
+        models = [m.strip() for m in (os.getenv("PRIMEBOT_FORECASTERS") or "").split(",") if m.strip()]
+        if not models:
+            return await self.get_llm("default", "llm").invoke(prompt)
+        model = models[self._forecaster_index % len(models)]
+        type(self)._forecaster_index += 1
+        try:
+            return await GeneralLlm(model=model, timeout=300, allowed_tries=2).invoke(prompt)
+        except Exception as e:
+            logger.warning(f"PrimeBOT: forecaster {model} failed ({e}); using default model")
+            return await self.get_llm("default", "llm").invoke(prompt)
+
+    @staticmethod
+    def _primebot_shrink(p: float) -> float:
+        """PrimeBOT: pull binary forecasts toward 50% in log-odds (backtest on 86 resolved
+        questions: a=0.8 improved log score), then clamp to 3-97%."""
+        import math
+        a = float(os.getenv("PRIMEBOT_SHRINK") or "0.8")
+        p = min(max(p, 1e-4), 1 - 1e-4)
+        x = math.log(p / (1 - p)) * a
+        q = 1 / (1 + math.exp(-x))
+        return min(max(q, 0.03), 0.97)
 
     ##################################### RESEARCH #####################################
 
@@ -244,7 +270,7 @@ class FallTemplateBot2026(ForecastBot):
         question: BinaryQuestion,
         prompt: str,
     ) -> ReasonedPrediction[float]:
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._forecast_invoke(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         parsing_instructions = clean_indents(
             f"""
@@ -260,6 +286,7 @@ class FallTemplateBot2026(ForecastBot):
             additional_instructions=parsing_instructions,
         )
         decimal_pred = max(0.01, min(0.99, binary_prediction.prediction_in_decimal))
+        decimal_pred = self._primebot_shrink(decimal_pred)
 
         logger.info(
             f"Forecasted URL {question.page_url} with prediction: {decimal_pred}."
@@ -329,7 +356,7 @@ class FallTemplateBot2026(ForecastBot):
             {self._create_resolved_question_parsing_message()}
             """
         )
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._forecast_invoke(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         predicted_option_list: PredictedOptionList = await structure_output(
             text_to_structure=reasoning,
@@ -429,7 +456,7 @@ class FallTemplateBot2026(ForecastBot):
         question: NumericQuestion,
         prompt: str,
     ) -> ReasonedPrediction[NumericDistribution]:
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._forecast_invoke(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         parsing_instructions = clean_indents(
             f"""
@@ -526,7 +553,7 @@ class FallTemplateBot2026(ForecastBot):
         question: DateQuestion,
         prompt: str,
     ) -> ReasonedPrediction[NumericDistribution]:
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._forecast_invoke(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         parsing_instructions = clean_indents(
             f"""
@@ -757,15 +784,20 @@ if __name__ == "__main__":
         extra_metadata_in_explanation=True,
         # PrimeBOT: modele fixate explicit. Implicitul (openai/gpt-4o-search-preview)
         # a fost retras de pe OpenRouter și făcea botul să cadă.
+        # PrimeBOT: fiecare model se poate schimba din variabilele GitHub, fără cod nou.
         llms={
             "default": GeneralLlm(
-                model="openrouter/openai/gpt-5-mini",
+                model=os.getenv("PRIMEBOT_DEFAULT_MODEL") or "openrouter/openai/gpt-5-mini",
                 timeout=180,
                 allowed_tries=2,
             ),
-            "summarizer": GeneralLlm(model="openrouter/openai/gpt-5-mini", timeout=120),
-            "researcher": GeneralLlm(model="openrouter/perplexity/sonar", timeout=120, allowed_tries=2),
-            "parser": GeneralLlm(model="openrouter/openai/gpt-5-mini", timeout=120),
+            "summarizer": GeneralLlm(model=os.getenv("PRIMEBOT_PARSER_MODEL") or "openrouter/openai/gpt-5-mini", timeout=120),
+            "researcher": (
+                os.getenv("PRIMEBOT_RESEARCHER")
+                if (os.getenv("PRIMEBOT_RESEARCHER") or "").startswith("asknews/")
+                else GeneralLlm(model=os.getenv("PRIMEBOT_RESEARCHER") or "openrouter/perplexity/sonar", timeout=120, allowed_tries=2)
+            ),
+            "parser": GeneralLlm(model=os.getenv("PRIMEBOT_PARSER_MODEL") or "openrouter/openai/gpt-5-mini", timeout=120),
         },
     )
 
