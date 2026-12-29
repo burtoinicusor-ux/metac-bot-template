@@ -38,7 +38,7 @@ jobs:
       - name: Review forecasts
         run: |
           uv run bot-review review \
-            --resolved-since ${{ inputs.days || 30 }} \
+            --resolved-since ${{ inputs.days || 75 }} \
             --output review.json \
             --summary review.md
         env:
@@ -87,6 +87,8 @@ jobs:
           if not allv:
               print("PRIMEBOT_KEYS", list(d.keys())[:20])
           PY
+      - name: PrimeBOT analysis
+        run: python3 scripts/primebot_analysis.py review.json
       - name: Keep the review
         uses: actions/upload-artifact@v4
         with:
