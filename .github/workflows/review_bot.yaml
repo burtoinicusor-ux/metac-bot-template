@@ -65,12 +65,16 @@ jobs:
               seen[k] = r
           by = {}
           for r in seen.values():
-              t = str(r.get("tournament") or r.get("tournament_name") or "all")
+              t = "all"
+              for kk, vv in r.items():
+                  if "tournament" in kk.lower() or "project" in kk.lower():
+                      t = str(vv)[:60]; break
               by.setdefault(t, []).append(float(r["spot_peer_score"]))
           allv = [v for vs in by.values() for v in vs]
           print(f"PRIMEBOT_TOTAL all n={len(allv)} sum={sum(allv):.1f} mean={sum(allv)/max(len(allv),1):.1f} positive={sum(v>0 for v in allv)}")
           for t, vs in by.items():
               print(f"PRIMEBOT_TOTAL {t} n={len(vs)} sum={sum(vs):.1f} mean={sum(vs)/len(vs):.1f}")
+          if rows: print("PRIMEBOT_ROWKEYS", sorted(rows[0].keys()))
           if not allv:
               print("PRIMEBOT_KEYS", list(d.keys())[:20])
           PY
